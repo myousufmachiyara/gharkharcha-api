@@ -72,6 +72,10 @@ class DashboardController extends Controller
         return response()->json([
             'today' => $period->today->toDateString(),
             'greeting_name' => $current->member->display_name,
+            // Last month's report only exists once the family was using the app before this month.
+            'has_last_month_report' => $household->created_at
+                ->setTimezone(PayPeriod::TIMEZONE)
+                ->lt($period->today->copy()->startOfMonth()),
             'period' => [
                 'start' => $from,
                 'next_payday' => $period->nextPayday->toDateString(),

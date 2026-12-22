@@ -86,4 +86,14 @@ class DashboardTest extends TestCase
             ->assertJsonPath('period.next_payday', '2026-10-31')
             ->assertJsonPath('period.days_left', 8);
     }
+
+    public function test_last_month_report_only_after_a_full_month(): void
+    {
+        $this->newFamily(); // created 23 October
+
+        $this->getJson('/api/dashboard')->assertJsonPath('has_last_month_report', false);
+
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-11-05 12:00', 'Asia/Karachi'));
+        $this->getJson('/api/dashboard')->assertJsonPath('has_last_month_report', true);
+    }
 }
