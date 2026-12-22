@@ -18,6 +18,7 @@ class AppNotification extends Model
         'level',
         'title',
         'body',
+        'params',
         'action',
         'dedupe_key',
         'read_at',
@@ -27,6 +28,7 @@ class AppNotification extends Model
     {
         return [
             'read_at' => 'datetime',
+            'params' => 'array',
         ];
     }
 }

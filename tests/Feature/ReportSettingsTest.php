@@ -86,6 +86,31 @@ class ReportSettingsTest extends TestCase
         $this->postJson('/api/notifications/read-all')->assertJsonPath('unread', 0);
     }
 
+    public function test_alerts_and_notifications_come_in_the_users_language(): void
+    {
+        $this->newFamily();
+        $this->postJson('/api/loans', ['kind' => 'qist', 'counterparty' => 'Refrigerator',
+            'principal' => 78000, 'monthly_payment' => 6500, 'due_day' => 10])->assertCreated(); // late
+        $this->postJson('/api/yearly-costs', ['name' => 'School admission', 'amount' => 60000,
+            'due_date' => '2026-11-10'])->assertCreated();
+        $this->postJson('/api/committees', ['monthly_amount' => 10000, 'members_count' => 5,
+            'start_month' => '2026-10'])->assertCreated();
+
+        $this->putJson('/api/settings', ['language' => 'ur'])->assertOk();
+        $titles = collect($this->getJson('/api/notifications')->json('notifications'))->pluck('title');
+        $this->assertContains('Refrigerator: Rs 6,500 لیٹ ہے', $titles);
+        $this->assertContains('School admission، 10 نومبر کو', $titles);
+        $this->assertContains('اکتوبر کی کمیٹی ادا شدہ نہیں لکھی گئی', $titles);
+        $this->getJson('/api/dashboard')
+            ->assertJsonPath('alerts.0.title', 'Refrigerator کی ادائیگی لیٹ ہے')
+            ->assertJsonPath('alerts.0.detail', 'Rs 6,500، 10 اکتوبر کو واجب تھے');
+
+        // The same saved notification, read in Roman Urdu.
+        $this->putJson('/api/settings', ['language' => 'roman_ur'])->assertOk();
+        $titles = collect($this->getJson('/api/notifications')->json('notifications'))->pluck('title');
+        $this->assertContains('October ki committee ada shuda nahi likhi gayi', $titles);
+    }
+
     public function test_alert_settings_are_respected(): void
     {
         $this->newFamily();

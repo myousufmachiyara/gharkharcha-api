@@ -9,6 +9,7 @@ use App\Models\Expense;
 use App\Support\BudgetGroups;
 use App\Support\CurrentHousehold;
 use App\Support\IncomeCalculator;
+use App\Support\Lingo;
 use App\Support\LoanCalculator;
 use App\Support\NotificationGenerator;
 use App\Models\AppNotification;
@@ -89,7 +90,7 @@ class DashboardController extends Controller
             'unread_notifications' => $this->unreadNotifications($current),
             'loans_this_month' => $loansThisMonth,
             'loans_still_due' => $loansStillDue,
-            'alerts' => $this->alerts($period, $budgets, $spentByGroup, $income, $saved + $loansThisMonth, $spent, $recent->isEmpty(), $loans['rows']['i_owe']),
+            'alerts' => $this->alerts($period, $budgets, $spentByGroup, $income, $saved + $loansThisMonth, $spent, $recent->isEmpty(), $loans['rows']['i_owe'], request()->user()?->language ?? 'en'),
             'recent' => ExpenseResource::collection($recent),
         ]);
     }
@@ -114,6 +115,7 @@ class DashboardController extends Controller
         int $spent,
         bool $noExpensesYet,
         array $loans = [],
+        string $language = 'en',
     ): array {
         $alerts = [];
         $daysLeft = $period->daysLeft();
@@ -124,25 +126,28 @@ class DashboardController extends Controller
             if ($loan['due_this_month'] <= 0 || $loan['next_due'] === null) {
                 continue;
             }
-            $amount = 'Rs '.number_format($loan['due_this_month']);
             $dueOn = CarbonImmutable::parse($loan['next_due'], PayPeriod::TIMEZONE);
             $days = (int) round($today->diffInDays($dueOn, false));
 
             if ($loan['status'] === 'overdue') {
                 $alerts[] = [
                     'level' => 'danger',
-                    'title' => "{$loan['counterparty']} payment is late",
-                    'detail' => "{$amount} was due on ".$dueOn->format('j M'),
+                    'title' => ':name payment is late',
+                    'detail' => ':amount was due on :date',
+                    'params' => ['name' => $loan['counterparty'], 'amount' => $loan['due_this_month'], 'date' => $loan['next_due']],
                     'action' => 'view_loans',
                     'sort' => 3000,
                 ];
             } elseif ($days <= 3) {
                 $alerts[] = [
                     'level' => 'warning',
-                    'title' => $days === 0
-                        ? "{$loan['counterparty']} is due today"
-                        : "{$loan['counterparty']} is due in {$days} ".($days === 1 ? 'day' : 'days'),
-                    'detail' => "{$amount} to pay",
+                    'title' => match ($days) {
+                        0 => ':name is due today',
+                        1 => ':name is due tomorrow',
+                        default => ':name is due in :count days',
+                    },
+                    'detail' => ':amount to pay',
+                    'params' => ['name' => $loan['counterparty'], 'amount' => $loan['due_this_month'], 'count' => $days],
                     'action' => 'view_loans',
                     'sort' => 900,
                 ];
@@ -153,7 +158,7 @@ class DashboardController extends Controller
             $alerts[] = [
                 'level' => 'good',
                 'title' => 'Add your first expense',
-                'detail' => 'Log today\'s sauda or a bill to see where the money goes.',
+                'detail' => "Log today's sauda or a bill to see where the money goes.",
                 'action' => 'add_expense',
             ];
         }
@@ -171,16 +176,18 @@ class DashboardController extends Controller
             if ($groupSpent > $budget) {
                 $alerts[] = [
                     'level' => 'danger',
-                    'title' => "{$label} is over budget",
-                    'detail' => 'Rs '.number_format($groupSpent - $budget).' more than planned this month',
+                    'title' => ':group is over budget',
+                    'detail' => ':amount more than planned this month',
+                    'params' => ['group' => $label, 'amount' => $groupSpent - $budget],
                     'action' => 'view_kharcha',
                     'sort' => 1000 + $percent,
                 ];
             } elseif ($percent >= 80) {
                 $alerts[] = [
                     'level' => 'warning',
-                    'title' => "{$label} is {$percent}% used",
-                    'detail' => 'Rs '.number_format($budget - $groupSpent)." left for {$daysLeft} ".($daysLeft === 1 ? 'day' : 'days'),
+                    'title' => ':group is :count% used',
+                    'detail' => $daysLeft === 1 ? ':amount left for 1 day' : ':amount left for :count_days days',
+                    'params' => ['group' => $label, 'count' => $percent, 'amount' => $budget - $groupSpent, 'count_days' => $daysLeft],
                     'action' => 'view_kharcha',
                     'sort' => $percent,
                 ];
@@ -195,7 +202,8 @@ class DashboardController extends Controller
                 $alerts[] = [
                     'level' => 'warning',
                     'title' => 'Spending is ahead of plan',
-                    'detail' => 'At this pace you go over by Rs '.number_format($projected - $spendable).' before payday',
+                    'detail' => 'At this pace you go over by :amount before payday',
+                    'params' => ['amount' => $projected - $spendable],
                     'action' => 'view_kharcha',
                     'sort' => 500,
                 ];
@@ -203,7 +211,8 @@ class DashboardController extends Controller
                 $alerts[] = [
                     'level' => 'danger',
                     'title' => 'Spending is more than income',
-                    'detail' => 'Rs '.number_format($spent - $spendable).' over, including savings and loan payments',
+                    'detail' => ':amount over, including savings and loan payments',
+                    'params' => ['amount' => $spent - $spendable],
                     'action' => 'view_kharcha',
                     'sort' => 2000,
                 ];
@@ -216,8 +225,14 @@ class DashboardController extends Controller
             return [$rank[$a['level']], -($a['sort'] ?? 0)] <=> [$rank[$b['level']], -($b['sort'] ?? 0)];
         });
 
+        // Texts are English templates; send them in the user's language.
         return array_map(
-            fn ($a) => array_diff_key($a, ['sort' => true]),
+            fn ($a) => [
+                'level' => $a['level'],
+                'title' => Lingo::t($a['title'], $a['params'] ?? [], $language),
+                'detail' => Lingo::t($a['detail'], $a['params'] ?? [], $language),
+                'action' => $a['action'],
+            ],
             array_slice($alerts, 0, self::MAX_ALERTS),
         );
     }

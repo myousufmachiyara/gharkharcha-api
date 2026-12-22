@@ -22,7 +22,6 @@ class NotificationGenerator
     {
         $today ??= PayPeriod::today();
         $ym = $today->format('Y-m');
-        $rs = fn (int $v) => 'Rs '.number_format($v);
         $prefs = $user?->settings() ?? User::DEFAULT_PREFERENCES;
 
         // Udhaar and qist: late, or due within 3 days.
@@ -34,12 +33,13 @@ class NotificationGenerator
                 $due = CarbonImmutable::parse($loan['next_due'], PayPeriod::TIMEZONE);
                 $days = (int) round($today->diffInDays($due, false));
                 if ($loan['status'] === 'overdue') {
-                    self::add('loan_late', 'danger', "{$loan['counterparty']}: {$rs($loan['due_this_month'])} is late",
-                        'It was due on '.$due->format('j M'), 'view_loans', "loan-late-{$loan['id']}-{$ym}");
+                    self::add('loan_late', 'danger', ':name: :amount is late', 'It was due on :date',
+                        'view_loans', "loan-late-{$loan['id']}-{$ym}",
+                        ['name' => $loan['counterparty'], 'amount' => $loan['due_this_month'], 'date' => $loan['next_due']]);
                 } elseif ($days <= 3) {
-                    self::add('loan_due', 'warning', "{$loan['counterparty']} due ".$due->format('j M'),
-                        "{$rs($loan['due_this_month'])} to pay · money is set aside", 'view_loans',
-                        "loan-due-{$loan['id']}-{$loan['next_due']}");
+                    self::add('loan_due', 'warning', ':name due :date', ':amount to pay · money is set aside',
+                        'view_loans', "loan-due-{$loan['id']}-{$loan['next_due']}",
+                        ['name' => $loan['counterparty'], 'amount' => $loan['due_this_month'], 'date' => $loan['next_due']]);
                 }
             }
         }
@@ -52,9 +52,9 @@ class NotificationGenerator
                 }
                 if ($today->day > min($s['due_day'] + 2, $today->daysInMonth)) {
                     $still = max(0, $s['monthly_expected'] - $s['received']);
-                    self::add('income_late', 'warning', "{$s['label']}: {$rs($still)} still to come",
-                        'Expected on the '.self::ordinal($s['due_day']), 'view_income',
-                        "income-late-{$s['id']}-{$ym}");
+                    self::add('income_late', 'warning', ':name: :amount still to come', 'Expected on day :count of the month',
+                        'view_income', "income-late-{$s['id']}-{$ym}",
+                        ['name' => $s['label'], 'amount' => $still, 'count' => $s['due_day']]);
                 }
             }
         }
@@ -77,11 +77,12 @@ class NotificationGenerator
                 }
                 $label = BudgetGroups::label($g);
                 if ($used > $budget) {
-                    self::add('budget', 'danger', "{$label} is over budget",
-                        "{$rs($used - $budget)} more than planned this month", 'view_kharcha', "budget-over-{$g}-{$ym}");
+                    self::add('budget', 'danger', ':group is over budget', ':amount more than planned this month',
+                        'view_kharcha', "budget-over-{$g}-{$ym}", ['group' => $label, 'amount' => $used - $budget]);
                 } elseif ($used * 100 >= $budget * 80) {
-                    self::add('budget', 'warning', "{$label} is ".intdiv($used * 100, $budget).'% used',
-                        "{$rs($budget - $used)} left this month", 'view_kharcha', "budget-80-{$g}-{$ym}");
+                    self::add('budget', 'warning', ':group is :count% used', ':amount left this month',
+                        'view_kharcha', "budget-80-{$g}-{$ym}",
+                        ['group' => $label, 'count' => intdiv($used * 100, $budget), 'amount' => $budget - $used]);
                 }
             }
         }
@@ -91,8 +92,9 @@ class NotificationGenerator
             foreach (PlannerCalculator::overview($today)['costs'] as $c) {
                 $due = CarbonImmutable::parse($c['due_date'], PayPeriod::TIMEZONE);
                 if ($c['remaining'] > 0 && $today->diffInDays($due, false) <= 30) {
-                    self::add('yearly_cost', 'info', "{$c['name']} on ".$due->format('j M'),
-                        "{$rs($c['remaining'])} still to set aside", 'view_planner', "yearly-{$c['id']}-{$c['due_date']}");
+                    self::add('yearly_cost', 'info', ':name on :date', ':amount still to set aside',
+                        'view_planner', "yearly-{$c['id']}-{$c['due_date']}",
+                        ['name' => $c['name'], 'date' => $c['due_date'], 'amount' => $c['remaining']]);
                 }
             }
 
@@ -101,8 +103,8 @@ class NotificationGenerator
                 foreach (SavingsCalculator::overview($household, $today)['committees'] as $c) {
                     $current = collect($c['months'])->firstWhere('month', $ym);
                     if ($current && ! $current['paid']) {
-                        self::add('committee', 'warning', "Committee for {$today->format('F')} not marked paid",
-                            "{$rs($c['monthly_amount'])} · tap to mark it paid", 'view_bachat', "committee-{$c['id']}-{$ym}");
+                        self::add('committee', 'warning', 'Committee for :month not marked paid', ':amount · tap to mark it paid',
+                            'view_bachat', "committee-{$c['id']}-{$ym}", ['month' => $ym, 'amount' => $c['monthly_amount']]);
                     }
                 }
             }
@@ -111,30 +113,17 @@ class NotificationGenerator
         // Last month's report, in the first week of the month.
         if ($today->day <= 7) {
             $prev = $today->startOfMonth()->subMonthNoOverflow();
-            self::add('report', 'good', "Your {$prev->format('F')} report is ready",
-                'Income, spending and savings at a glance', 'view_report', "report-{$prev->format('Y-m')}");
+            self::add('report', 'good', 'Your :month report is ready', 'Income, spending and savings at a glance',
+                'view_report', "report-{$prev->format('Y-m')}", ['month' => $prev->format('Y-m')]);
         }
     }
 
-    private static function add(string $type, string $level, string $title, ?string $body, ?string $action, string $key): void
+    /** $title and $body are English templates; Lingo fills in $params in the reader's language. */
+    private static function add(string $type, string $level, string $title, ?string $body, ?string $action, string $key, array $params = []): void
     {
         AppNotification::query()->firstOrCreate(
             ['dedupe_key' => $key],
-            ['type' => $type, 'level' => $level, 'title' => $title, 'body' => $body, 'action' => $action],
+            ['type' => $type, 'level' => $level, 'title' => $title, 'body' => $body, 'params' => $params, 'action' => $action],
         );
-    }
-
-    private static function ordinal(int $day): string
-    {
-        if ($day >= 11 && $day <= 13) {
-            return "{$day}th";
-        }
-
-        return $day.match ($day % 10) {
-            1 => 'st',
-            2 => 'nd',
-            3 => 'rd',
-            default => 'th',
-        };
     }
 }

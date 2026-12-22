@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\AppNotification;
 use App\Support\CurrentHousehold;
+use App\Support\Lingo;
 use App\Support\NotificationGenerator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,6 +19,7 @@ class NotificationController extends Controller
         NotificationGenerator::run($current->household, $request->user());
 
         $items = AppNotification::query()->latest()->limit(60)->get();
+        $language = $request->user()->language ?? 'en';
 
         return response()->json([
             'unread' => AppNotification::query()->whereNull('read_at')->count(),
@@ -25,8 +27,8 @@ class NotificationController extends Controller
                 'id' => $n->id,
                 'type' => $n->type,
                 'level' => $n->level,
-                'title' => $n->title,
-                'body' => $n->body,
+                'title' => Lingo::t($n->title, $n->params ?? [], $language),
+                'body' => Lingo::t($n->body, $n->params ?? [], $language),
                 'action' => $n->action,
                 'read' => $n->read_at !== null,
                 'created_at' => $n->created_at?->toIso8601String(),
