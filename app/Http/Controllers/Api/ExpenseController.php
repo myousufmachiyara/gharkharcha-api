@@ -88,7 +88,25 @@ class ExpenseController extends Controller
     {
         $data = $request->validated();
 
-        $expense = Expense::create([
+        // Sent again by the offline outbox? Then it is already saved: answer
+        // with the saved one instead of adding a copy.
+        if (isset($data['id'])) {
+            $existing = Expense::withoutGlobalScopes()->withTrashed()->find($data['id']);
+            if ($existing && $existing->household_id === $current->household->id) {
+                return response()->json([
+                    'expense' => new ExpenseResource($existing->load('category')),
+                    'already_saved' => true,
+                ]);
+            }
+            if ($existing) {
+                return response()->json([
+                    'message' => 'Try again.',
+                    'errors' => ['id' => ['Try again.']],
+                ], 422);
+            }
+        }
+
+        $expense = new Expense([
             'category_id' => $data['category_id'],
             'amount' => $data['amount'],
             'spent_on' => $data['spent_on'] ?? PayPeriod::today()->toDateString(),
@@ -98,6 +116,10 @@ class ExpenseController extends Controller
             'member_id' => $current->member->id,
             'source' => 'manual',
         ]);
+        if (isset($data['id'])) {
+            $expense->id = strtolower($data['id']);
+        }
+        $expense->save();
 
         return response()->json([
             'expense' => new ExpenseResource($expense->load('category')),

@@ -142,4 +142,26 @@ class ExpenseTest extends TestCase
             'amount' => 500,
         ])->assertStatus(422)->assertJsonValidationErrors('category_id');
     }
+
+    public function test_an_offline_expense_sent_twice_is_saved_once(): void
+    {
+        $this->newFamily();
+        $category = $this->getJson('/api/categories')->json('categories.0.id');
+        $id = (string) \Illuminate\Support\Str::uuid();
+        $body = ['id' => $id, 'category_id' => $category, 'amount' => 1200, 'spent_on' => now('Asia/Karachi')->toDateString()];
+
+        $this->postJson('/api/expenses', $body)->assertCreated()->assertJsonPath('expense.id', $id);
+        // The connection dropped before the app heard back, so it sends again.
+        $this->postJson('/api/expenses', $body)->assertOk()->assertJsonPath('already_saved', true);
+        $this->getJson('/api/expenses')->assertJsonPath('summary.spent', 1200)->assertJsonCount(1, 'expenses');
+
+        // Another family cannot reuse or read it through that id.
+        $this->newFamily('Bilal');
+        $other = $this->getJson('/api/categories')->json('categories.0.id');
+        $this->postJson('/api/expenses', ['id' => $id, 'category_id' => $other, 'amount' => 5])
+            ->assertStatus(422)->assertJsonMissingPath('expense');
+        $this->postJson('/api/expenses', ['id' => 'not-a-uuid', 'category_id' => $other, 'amount' => 5])
+            ->assertStatus(422)->assertJsonValidationErrors(['id']);
+        $this->getJson('/api/expenses')->assertJsonPath('summary.spent', 0);
+    }
 }

@@ -27,6 +27,9 @@ class ExpenseRequest extends FormRequest
         $today = PayPeriod::today()->toDateString();
 
         return [
+            // Set by the app when an expense is saved offline, so sending it
+            // again after a dropped connection never adds it twice.
+            'id' => $editing ? ['prohibited'] : ['sometimes', 'uuid'],
             'amount' => [$required, 'integer', 'between:1,100000000'],
             'category_id' => [
                 'bail',
