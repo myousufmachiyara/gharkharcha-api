@@ -44,6 +44,20 @@ class NotificationGenerator
             }
         }
 
+        // Saved utility bills: late, or due within the bill's reminder days.
+        if ($prefs['notify_bills']) {
+            foreach (BillCalculator::overview($today)['bills'] as $bill) {
+                $params = ['name' => $bill['name'], 'date' => $bill['next_due'], 'ref' => $bill['consumer_number']];
+                if ($bill['status'] === 'late') {
+                    self::add('bill_late', 'danger', ':name bill is late', 'It was due on :date',
+                        'view_bills', "bill-late-{$bill['id']}-{$ym}", $params);
+                } elseif ($bill['status'] === 'due_soon') {
+                    self::add('bill_due', 'warning', ':name bill due :date', 'Consumer no. :ref',
+                        'view_bills', "bill-due-{$bill['id']}-{$ym}", $params);
+                }
+            }
+        }
+
         // Income that should have come by now (only sources with "remind me").
         if ($prefs['notify_income']) {
             foreach (IncomeCalculator::forMonth($today->startOfMonth())['sources'] as $s) {

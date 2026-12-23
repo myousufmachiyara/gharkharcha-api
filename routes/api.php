@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\BillController;
 use App\Http\Controllers\Api\BudgetController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\DashboardController;
@@ -97,6 +98,14 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::put('/zakat', [ZakatController::class, 'update']);
         Route::post('/zakat/payments', [ZakatController::class, 'pay']);
         Route::delete('/zakat/payments/{id}', [ZakatController::class, 'deletePayment']);
+
+        // Saved utility bills
+        Route::get('/bills', [BillController::class, 'index']);
+        Route::post('/bills', [BillController::class, 'store']);
+        Route::put('/bills/{id}', [BillController::class, 'update']);
+        Route::delete('/bills/{id}', [BillController::class, 'destroy']);
+        Route::post('/bills/{id}/pay', [BillController::class, 'pay']);
+        Route::delete('/bills/{id}/payments/{month}', [BillController::class, 'unpay']);
 
         // Monthly report and notifications
         Route::get('/report', [ReportController::class, 'show']);

@@ -168,6 +168,17 @@ class SmokeTest extends Command
         ]), 200);
         $this->expect('Zakat loads', $this->api($a)->get('/zakat'), 200);
 
+        $this->section('Utility bills');
+        $bill = $this->expect('Save a K-Electric bill', $this->api($a)->post('/bills', [
+            'provider' => 'ke', 'consumer_number' => '0400000000', 'due_day' => 15, 'usual_amount' => 7500,
+        ]), 201)?->json('id');
+        $this->check('Bills list shows it', fn () => collect($this->api($a)->get('/bills')->json('bills'))->contains('id', $bill));
+        $this->expect('Mark it paid', $this->api($a)->post("/bills/{$bill}/pay", ['amount' => 7500]), 201);
+        $this->check('Paid bill is in Kharcha (10,500)', fn () => $this->api($a)->get("/expenses?month={$month}")->json('summary.spent') === 10500);
+        $this->expect('Paying twice is refused', $this->api($a)->post("/bills/{$bill}/pay", ['amount' => 7500]), 422);
+        $this->expect('Undo the payment', $this->api($a)->delete("/bills/{$bill}/payments/".$today->format('Y-m')), 200);
+        $this->check('Kharcha is back to 3,000', fn () => $this->api($a)->get("/expenses?month={$month}")->json('summary.spent') === 3000);
+
         $this->section('Report, notifications, settings');
         $this->expect('Monthly report', $this->api($a)->get('/report'), 200);
         $this->expect('Notifications', $this->api($a)->get('/notifications'), 200);
@@ -183,6 +194,7 @@ class SmokeTest extends Command
         $this->expect('Cannot edit their expense', $this->api($b)->put("/expenses/{$e1}", ['amount' => 1]), 404);
         $this->expect('Cannot pay their qist', $this->api($b)->post("/loans/{$loan}/payments", []), 404);
         $this->expect('Cannot delete their goal', $this->api($b)->delete("/goals/{$goal}"), 404);
+        $this->expect('Cannot pay their bill', $this->api($b)->post("/bills/{$bill}/pay", ['amount' => 1]), 404);
 
         $this->section('Delete account');
         $this->expect('Delete needs DELETE typed', $this->api($b)->delete('/account', ['confirm' => 'yes']), 422);

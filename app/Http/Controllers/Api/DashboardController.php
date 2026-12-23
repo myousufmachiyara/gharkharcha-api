@@ -9,6 +9,7 @@ use App\Models\Expense;
 use App\Support\BudgetGroups;
 use App\Support\CurrentHousehold;
 use App\Support\IncomeCalculator;
+use App\Support\BillCalculator;
 use App\Support\Lingo;
 use App\Support\LoanCalculator;
 use App\Support\NotificationGenerator;
@@ -90,7 +91,7 @@ class DashboardController extends Controller
             'unread_notifications' => $this->unreadNotifications($current),
             'loans_this_month' => $loansThisMonth,
             'loans_still_due' => $loansStillDue,
-            'alerts' => $this->alerts($period, $budgets, $spentByGroup, $income, $saved + $loansThisMonth, $spent, $recent->isEmpty(), $loans['rows']['i_owe'], request()->user()?->language ?? 'en'),
+            'alerts' => $this->alerts($period, $budgets, $spentByGroup, $income, $saved + $loansThisMonth, $spent, $recent->isEmpty(), $loans['rows']['i_owe'], request()->user()?->language ?? 'en', BillCalculator::overview($period->today)['bills']),
             'recent' => ExpenseResource::collection($recent),
         ]);
     }
@@ -116,6 +117,7 @@ class DashboardController extends Controller
         bool $noExpensesYet,
         array $loans = [],
         string $language = 'en',
+        array $bills = [],
     ): array {
         $alerts = [];
         $daysLeft = $period->daysLeft();
@@ -150,6 +152,34 @@ class DashboardController extends Controller
                     'params' => ['name' => $loan['counterparty'], 'amount' => $loan['due_this_month'], 'count' => $days],
                     'action' => 'view_loans',
                     'sort' => 900,
+                ];
+            }
+        }
+
+        // Saved utility bills that are late or due soon.
+        foreach ($bills as $bill) {
+            $params = ['name' => $bill['name'], 'amount' => $bill['expected'] ?? 0, 'date' => $bill['next_due'], 'count' => $bill['days_left']];
+            if ($bill['status'] === 'late') {
+                $alerts[] = [
+                    'level' => 'danger',
+                    'title' => ':name bill is late',
+                    'detail' => 'It was due on :date',
+                    'params' => $params,
+                    'action' => 'view_bills',
+                    'sort' => 2900,
+                ];
+            } elseif ($bill['status'] === 'due_soon' && $bill['days_left'] <= 3) {
+                $alerts[] = [
+                    'level' => 'warning',
+                    'title' => match ($bill['days_left']) {
+                        0 => ':name bill is due today',
+                        1 => ':name bill is due tomorrow',
+                        default => ':name bill is due in :count days',
+                    },
+                    'detail' => $bill['expected'] ? 'About :amount' : 'Tap to mark it paid',
+                    'params' => $params,
+                    'action' => 'view_bills',
+                    'sort' => 880,
                 ];
             }
         }

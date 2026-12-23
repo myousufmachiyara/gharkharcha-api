@@ -18,6 +18,8 @@ use App\Models\LoanPayment;
 use App\Models\LoginCode;
 use App\Models\SavingsGoal;
 use App\Models\User;
+use App\Models\UtilityBill;
+use App\Models\UtilityBillPayment;
 use App\Models\YearlyCost;
 use App\Models\ZakatPayment;
 use App\Models\ZakatYear;
@@ -90,6 +92,8 @@ class SettingsController extends Controller
             'loans' => Loan::query()->get()->toArray(),
             'loan_payments' => LoanPayment::query()->get()->toArray(),
             'yearly_costs' => YearlyCost::query()->get()->toArray(),
+            'utility_bills' => UtilityBill::query()->get()->toArray(),
+            'utility_bill_payments' => UtilityBillPayment::query()->get()->toArray(),
             'zakat_years' => ZakatYear::query()->get()->toArray(),
             'zakat_payments' => ZakatPayment::query()->get()->toArray(),
         ];

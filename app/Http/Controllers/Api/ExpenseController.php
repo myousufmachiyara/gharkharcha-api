@@ -7,6 +7,7 @@ use App\Http\Requests\ExpenseRequest;
 use App\Http\Resources\ExpenseResource;
 use App\Models\BudgetLine;
 use App\Models\Expense;
+use App\Models\UtilityBillPayment;
 use App\Support\BudgetGroups;
 use App\Support\CurrentHousehold;
 use App\Support\PayPeriod;
@@ -118,7 +119,12 @@ class ExpenseController extends Controller
     /** DELETE /api/expenses/{id} — soft delete. */
     public function destroy(Request $request, CurrentHousehold $current, string $id): JsonResponse
     {
-        $this->findEditable($request, $current, $id)->delete();
+        $expense = $this->findEditable($request, $current, $id);
+        DB::transaction(function () use ($expense) {
+            // A paid bill deleted from Kharcha is no longer marked paid.
+            UtilityBillPayment::query()->where('expense_id', $expense->id)->delete();
+            $expense->delete();
+        });
 
         return response()->json(['message' => 'Deleted.']);
     }

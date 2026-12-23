@@ -37,5 +37,17 @@
     "Health": "Sehat",
     "Other": "Deegar",
     "Savings": "Bachat",
-    "Buffer": "Achanak kharch"
+    "Buffer": "Achanak kharch",
+    ":name bill is late": ":name ka bill late hai",
+    ":name bill due :date": ":name ka bill :date ko wajib hai",
+    "Consumer no. :ref": "Consumer number :ref",
+    ":name bill is due today": ":name ka bill aaj wajib hai",
+    ":name bill is due tomorrow": ":name ka bill kal wajib hai",
+    ":name bill is due in :count days": ":name ka bill :count din mein wajib hai",
+    "About :amount": "Taqreeban :amount",
+    "Tap to mark it paid": "Ada shuda likhne ke liye tap karein",
+    "Electricity": "Bijli",
+    "Gas": "Gas",
+    "Water": "Pani",
+    "Internet": "Internet"
 }

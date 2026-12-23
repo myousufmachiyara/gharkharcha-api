@@ -37,5 +37,17 @@
     "Health": "صحت",
     "Other": "دیگر",
     "Savings": "بچت",
-    "Buffer": "اچانک خرچ"
+    "Buffer": "اچانک خرچ",
+    ":name bill is late": ":name کا بل لیٹ ہے",
+    ":name bill due :date": ":name کا بل :date کو واجب ہے",
+    "Consumer no. :ref": "کنزیومر نمبر :ref",
+    ":name bill is due today": ":name کا بل آج واجب ہے",
+    ":name bill is due tomorrow": ":name کا بل کل واجب ہے",
+    ":name bill is due in :count days": ":name کا بل :count دن میں واجب ہے",
+    "About :amount": "تقریباً :amount",
+    "Tap to mark it paid": "ادا شدہ لکھنے کے لیے ٹیپ کریں",
+    "Electricity": "بجلی",
+    "Gas": "گیس",
+    "Water": "پانی",
+    "Internet": "انٹرنیٹ"
 }
